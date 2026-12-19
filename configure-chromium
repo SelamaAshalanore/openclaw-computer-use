@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+// One-time, opt-in migration for an existing default JSON workspace.
+const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const root = process.env.HOME + "/.openclaw";
+const config = JSON.parse(fs.readFileSync(root + "/openclaw.json", "utf8"));
+const defaults = require("/usr/local/share/desktop-defaults.json");
+const agents = root + "/workspace/AGENTS.md";
+const policy = fs.readFileSync("/usr/local/share/browser-policy.md", "utf8");
+const prior = fs.existsSync(agents) ? fs.readFileSync(agents, "utf8") : "";
+if (config.agents?.defaults?.workspace && config.agents.defaults.workspace !== root + "/workspace") {
+  throw Error("Custom workspace: merge browser-policy.md manually");
+}
+const allow = [...new Set([...(config.tools?.alsoAllow || []), ...defaults.tools.alsoAllow])];
+const changes = Object.entries(defaults.browser).map(([key, value]) => ({
+  path: "browser." + key, value,
+}));
+changes.push({ path: "plugins.entries.browser.enabled", value: true },
+             { path: "tools.alsoAllow", value: allow });
+execFileSync("openclaw", ["config", "set", "--batch-json", JSON.stringify(changes)], { stdio: "inherit" });
+if (prior && !prior.includes("## Chromium 网页操作")) {
+  if (!fs.lstatSync(agents).isFile()) throw Error("Expected a regular AGENTS.md");
+  fs.copyFileSync(agents, agents + ".pre-chromium-" + Date.now(), fs.constants.COPYFILE_EXCL);
+  fs.appendFileSync(agents, policy);
+}

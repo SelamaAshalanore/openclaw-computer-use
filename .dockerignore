@@ -1,3 +1,6 @@
 *
 !Dockerfile
 !openclaw.json
+!desktop-chromium
+!browser-policy.md
+!configure-chromium

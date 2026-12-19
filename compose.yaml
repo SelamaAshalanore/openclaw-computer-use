@@ -7,11 +7,16 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+      - seccomp=./chromium-seccomp.json
+    depends_on:
+      searxng:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${OPENCLAW_HOST_PORT:-18789}:18789"
     environment:
       TZ: ${TZ:-Asia/Shanghai}
       OPENCLAW_HOST_PORT: "${OPENCLAW_HOST_PORT:-18789}"
+      SEARXNG_BASE_URL: http://searxng:8080
       OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?Set a random gateway token in Portainer}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -19,6 +24,38 @@ services:
       - state:/home/node/.openclaw
       - credentials:/home/node/.config/openclaw
 
+  searxng:
+    image: ${SEARXNG_IMAGE:-searxng/searxng:latest}
+    restart: unless-stopped
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - searxng_config:/etc/searxng
+    configs:
+      - source: searxng_defaults
+        target: /usr/local/searxng/settings.template.yml
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
 volumes:
   state:
   credentials:
+  searxng_config:
+    external: ${SEARXNG_CONFIG_EXTERNAL:-true}
+    name: ${SEARXNG_CONFIG_VOLUME:-searxng_searxng_config}
+
+# The upstream entrypoint copies this only when settings.yml is absent and
+# replaces its secret placeholder with a random value on the first start.
+configs:
+  searxng_defaults:
+    content: |
+      use_default_settings: true
+      server:
+        secret_key: "ultrasecretkey"
+        image_proxy: true
+      search:
+        formats: [html, json]

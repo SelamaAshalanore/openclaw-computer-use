@@ -12,13 +12,21 @@ RUN set -eux; \
         dbus-daemon dbus-x11 at-spi2-core \
         xfce4-session xfce4-settings xfce4-panel xfce4-appfinder xfwm4 xfdesktop4 thunar \
         adwaita-icon-theme fonts-noto-cjk fonts-noto-color-emoji \
-        mousepad firefox-esr; \
+        mousepad chromium; \
     rm -rf /var/lib/apt/lists/*; \
-    for bin in Xtigervnc tigervncpasswd startxfce4 dbus-daemon; do command -v "$bin"; done
+    for bin in Xtigervnc tigervncpasswd startxfce4 dbus-daemon chromium; do command -v "$bin"; done
 
 ENV HOME=/home/node LANG=C.UTF-8 OPENCLAW_HOST_PORT=18789
 # Docker copies this seed to a new named volume only. Retain edits on upgrades.
 COPY --chown=node:node --chmod=0600 openclaw.json /home/node/.openclaw/openclaw.json
+COPY --chmod=0755 desktop-chromium /usr/local/bin/desktop-chromium
+COPY --chmod=0755 configure-chromium /usr/local/bin/configure-chromium
+COPY openclaw.json /usr/local/share/desktop-defaults.json
+COPY browser-policy.md /usr/local/share/browser-policy.md
+RUN cat /usr/local/share/browser-policy.md >> /app/docs/reference/templates/AGENTS.md \
+    && sed -i "s|^Exec=/usr/bin/chromium %U|Exec=/usr/local/bin/openclaw browser start|" /usr/share/applications/chromium.desktop
+# Browser checks DISPLAY before launch. The launcher resolves the actual session.
+ENV DISPLAY=:99
 USER node
 EXPOSE 18789
 # Liveness can succeed while the Gateway still rejects client traffic.

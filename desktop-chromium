@@ -1,0 +1,29 @@
+#!/bin/bash
+# OpenClaw starts the X server on demand. Use its current cookie and D-Bus,
+# never assume a display number or copy credentials to a persistent volume.
+set -eu
+if [[ ${1:-} == --version ]]; then exec /usr/bin/chromium --version; fi
+
+find_desktop() {
+    local file key value
+    for file in /proc/[0-9]*/comm; do
+        [[ -r $file ]] && read -r name < "$file" && [[ $name == xfce4-session ]] || continue
+        while IFS='=' read -r -d '' key value; do
+            case $key in
+                DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS) export "$key=$value" ;;
+            esac
+        done < "${file%comm}environ"
+        [[ -n ${DISPLAY:-} && -r ${XAUTHORITY:-} ]] && return 0
+    done
+    return 1
+}
+
+if ! find_desktop; then
+    openclaw gateway call computer.status --params '{"probe":true}' --timeout 30000 >/dev/null
+    for i in {1..50}; do find_desktop && break; sleep 0.1; done
+    if [[ ! -r ${XAUTHORITY:-} ]]; then
+        echo "Managed XFCE desktop unavailable" >&2
+        exit 1
+    fi
+fi
+exec /usr/bin/chromium "$@"

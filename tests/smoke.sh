@@ -10,6 +10,7 @@ docker compose --env-file /dev/null config --quiet
 # Keep this test off the host's ports and away from any deployed state and API keys.
 container=$(docker run --detach --rm --pull never --network none \
   --shm-size 1g --cap-drop ALL --security-opt no-new-privileges:true \
+  --security-opt seccomp=./chromium-seccomp.json \
   -v /home/node/.openclaw -v /home/node/.config/openclaw \
   -e OPENCLAW_GATEWAY_TOKEN "$OPENCLAW_IMAGE")
 cleanup() {
@@ -26,8 +27,12 @@ docker exec "$container" node --input-type=module -e '
   }
   throw new Error("Gateway did not start within 180s");
 '
+# Loopback is allowed for the local fixture only inside this offline container.
+docker exec "$container" openclaw config set browser.ssrfPolicy.allowedHostnames '["127.0.0.1"]' --strict-json
 docker exec "$container" openclaw config validate
 docker exec "$container" openclaw doctor --lint --only cua-computer/driver-artifacts
+# Exercise the cold launch without first opening the Desktop panel.
+docker exec "$container" openclaw browser start --timeout 65000
 docker exec -i "$container" node --input-type=module < tests/desktop.mjs
 # Ask for the same interactive stream as the Desktop panel. Never print the
 # one-time viewer URL or the temporary VNC password.

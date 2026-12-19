@@ -1,6 +1,7 @@
 // Run by smoke.sh inside a disposable, offline Gateway. Each execution belongs
 // to one operator connection, so keep it open until we've read back the edit.
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { on } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -63,6 +64,7 @@ try {
   }
   assert(windowRef, "Mousepad did not open");
   await act("bring_to_front", { windowRef });
+  await delay(500); // Allow the editor accessibility tree to settle after focus.
   async function textArea() {
     const { observation } = await act("get_window_state", { windowRef, includeScreenshot: false });
     // The editor is the largest text field, even when a search entry is visible.
@@ -80,6 +82,58 @@ try {
   await act("type", { ...(await textArea()).target, text: marker });
   assert((await textArea()).text.includes(marker), "Typed marker could not be read back");
   console.log("Mousepad launch, click, text input and readback passed");
+
+  // The fixture has no backend state. Only this exact input mutates the title
+  // seen by XFCE and the <main> text returned through the Browser tool.
+  const server = createServer((req, res) => {
+    res.setHeader("Content-Type", "text/html");
+    res.end(`<title>Shared tab</title><input aria-label="Marker"><main>Ready</main>
+      <script>document.querySelector("input").oninput = e => {
+        document.title = document.querySelector("main").textContent = e.target.value;
+      }</script>`);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  server.unref();
+  async function browser(action, params = {}) {
+    const response = await fetch("http://127.0.0.1:18789/tools/invoke", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + process.env.OPENCLAW_GATEWAY_TOKEN,
+      },
+      body: JSON.stringify({ tool: "browser", args: { action, ...params } }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    const reply = await response.json();
+    assert(reply.ok && !reply.result.isError, action + ": " + JSON.stringify(reply.error || reply.result));
+    assert(reply.result.content.every(item => item.type === "text"), "Unexpected image");
+    return reply.result.details;
+  }
+  const url = "http://127.0.0.1:" + server.address().port + "/";
+  const { targetId } = await browser("open", { url });
+  assert(targetId);
+  await browser("focus", { targetId });
+  const snapshot = await browser("snapshot", { targetId });
+  const ref = snapshot.text.match(/textbox "Marker" \[ref=(\w+)\]/)?.[1];
+  assert(ref, snapshot.text);
+  const prefix = "DOM-" + crypto.randomUUID().slice(0, 8);
+  await browser("act", { targetId, request: { kind: "type", ref, text: prefix } });
+  let chromium;
+  for (let i = 0; i < 40 && !chromium; i++) {
+    await delay(250);
+    const { windows } = (await act("list_windows")).details;
+    chromium = windows.find(w => w.title.includes(prefix) && /chromium/i.test(w.title + w.appName));
+  }
+  assert(chromium, "CUA could not see the title set through Browser");
+  await act("bring_to_front", { windowRef: chromium.windowRef });
+  await act("key", { keys: "End" });
+  const suffix = "-CUA-" + crypto.randomUUID().slice(0, 8);
+  await act("type", { text: suffix });
+  const readback = await browser("text", { targetId, selector: "main", maxChars: 100 });
+  assert.equal(readback.targetId, targetId);
+  assert(readback.text.includes(prefix + suffix), readback.text);
+  console.log("Same Chromium tab passed: Browser DOM -> CUA window -> desktop typing -> Browser text", targetId);
+  server.close();
 } finally {
   socket.close();
 }

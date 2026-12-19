@@ -19,12 +19,20 @@
       "managed": true
     }
   },
+  "browser": {
+    "enabled": true,
+    "defaultProfile": "openclaw",
+    "executablePath": "/usr/local/bin/desktop-chromium",
+    "headless": false,
+    "snapshotDefaults": { "mode": "efficient" }
+  },
   "plugins": {
     "entries": {
+      "browser": { "enabled": true },
       "cua-computer": { "enabled": true }
     }
   },
   "tools": {
-    "alsoAllow": ["computer"]
+    "alsoAllow": ["computer", "browser"]
   }
 }
