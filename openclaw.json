@@ -1,0 +1,30 @@
+{
+  "gateway": {
+    "mode": "local",
+    "auth": {
+      "mode": "token",
+      "token": "${OPENCLAW_GATEWAY_TOKEN}"
+    },
+    "controlUi": {
+      "enabled": true,
+      "allowedOrigins": [
+        "http://127.0.0.1:${OPENCLAW_HOST_PORT}",
+        "http://localhost:${OPENCLAW_HOST_PORT}"
+      ]
+    }
+  },
+  "desktop": {
+    "host": {
+      "enabled": true,
+      "managed": true
+    }
+  },
+  "plugins": {
+    "entries": {
+      "cua-computer": { "enabled": true }
+    }
+  },
+  "tools": {
+    "alsoAllow": ["computer"]
+  }
+}

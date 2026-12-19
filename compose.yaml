@@ -1,0 +1,24 @@
+services:
+  openclaw:
+    image: ${OPENCLAW_IMAGE:-ghcr.io/selamaashalanore/openclaw-computer-use:latest}
+    restart: unless-stopped
+    stop_grace_period: 60s
+    shm_size: 1gb
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${OPENCLAW_HOST_PORT:-18789}:18789"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      OPENCLAW_HOST_PORT: "${OPENCLAW_HOST_PORT:-18789}"
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?Set a random gateway token in Portainer}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - state:/home/node/.openclaw
+      - credentials:/home/node/.config/openclaw
+
+volumes:
+  state:
+  credentials:
